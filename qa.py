@@ -1,5 +1,3 @@
-# Извлечение цены покупателя как QA: ищем начало и конец ответа в репликах покупателя,
-# CLS-токен означает "цены нет".
 import argparse
 import json
 import os
@@ -12,7 +10,7 @@ import pandas as pd
 import torch
 from transformers import AutoModelForQuestionAnswering, AutoTokenizer, get_linear_schedule_with_warmup
 
-# папка с train.csv, val.csv, test.csv; можно переопределить через DATA_DIR
+# путь к данным можно задать через DATA_DIR
 DATA = os.environ.get('DATA_DIR', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data'))
 VERT_RU = {'Goods': 'товары', 'Transport': 'транспорт', 'Realty': 'недвижимость', 'Services': 'услуги'}
 
@@ -22,7 +20,6 @@ def load(name):
 
 
 def build_context(payload):
-    """Склеиваем диалог в одну строку, запоминаем где лежат реплики покупателя."""
     parts, spans, pos = [], [], 0
     for m in json.loads(payload):
         head = 'продавец: ' if m['side'] else 'покупатель: '
@@ -72,7 +69,7 @@ def encode(df, tok, max_len, stride):
                         starts[j] = 1
                     if s < b <= e:
                         ends[j] = 1
-            # если ответ в окно не попал целиком, учим "нет ответа"
+            # ответа в этом окне нет, учим на CLS
             if starts.sum() == 0 or ends.sum() == 0:
                 starts[:] = 0
                 ends[:] = 0
@@ -101,7 +98,7 @@ def batches(rows, bs, shuffle, pad_id, max_tokens=4096):
         random.shuffle(chunks)
     for ch in chunks:
         L = max(len(rows[i]['ids']) for i in ch)
-        L = (L + 63) // 64 * 64  # меньше разных форм тензоров, MPS так легче
+        L = (L + 63) // 64 * 64  # иначе на MPS кончается память
         ids = np.full((len(ch), L), pad_id)
         att = np.zeros((len(ch), L), dtype=np.int64)
         allowed = np.zeros((len(ch), L), dtype=bool)
@@ -142,7 +139,7 @@ def predict(model, rows, bs, pad_id, device, max_tokens):
 
 
 def to_chars(rows, logp, n_docs):
-    """Переводим логиты токенов в оценки по символам: {позиция начала: logp}, {позиция конца: logp}, null."""
+    # оценки по символам, чтобы можно было усреднять модели с разными токенизаторами
     res = [dict(start={}, end={}, null=0.0, nwin=0) for _ in range(n_docs)]
     for r, (ls, le) in zip(rows, logp):
         d = res[r['doc']]
@@ -163,7 +160,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--model', default='ai-forever/ruRoberta-large')
     ap.add_argument('--name', required=True)
-    ap.add_argument('--train', default='train')  # train или train+val
+    ap.add_argument('--train', default='train')
     ap.add_argument('--epochs', type=float, default=3)
     ap.add_argument('--lr', type=float, default=1.5e-5)
     ap.add_argument('--bs', type=int, default=16)

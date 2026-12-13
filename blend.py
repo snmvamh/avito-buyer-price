@@ -1,4 +1,3 @@
-# Собираем предсказания моделей, подбираем пороги NONE по вертикалям на val, пишем answer.csv
 import argparse
 import csv
 import pickle
@@ -13,7 +12,6 @@ MAX_CHARS = 60
 
 
 def merge(preds):
-    """Усредняем logp по символам между моделями."""
     out = []
     for docs in zip(*preds):
         st, en = {}, {}
@@ -32,7 +30,7 @@ def merge(preds):
 
 
 def clean(s):
-    # в разметке цена начинается с буквы/цифры и не кончается на запятую, скобку, вопрос и т.п.
+    # в разметке цена не начинается и не кончается знаками препинания, кроме точки и значка валюты
     s = s.strip()
     while s and not s[0].isalnum():
         s = s[1:].lstrip()
@@ -147,7 +145,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('names', nargs='+')
     ap.add_argument('--out', default='')
-    ap.add_argument('--tuned', action='store_true')  # по умолчанию порог 0: подбор на val почти ничего не дает и переобучается
+    ap.add_argument('--tuned', action='store_true')
     args = ap.parse_args()
     va, te, out, thr = run(args.names)
     if not args.tuned:
