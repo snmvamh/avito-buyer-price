@@ -1,0 +1,11 @@
+# данные и все, что из них получено, в репозиторий не кладем
+data
+data/
+Данные_для_кандидатов/
+dataset_*.txt
+*.png
+preds/
+logs/
+answer*.csv
+__pycache__/
+.DS_Store
